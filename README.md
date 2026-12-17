@@ -36,6 +36,19 @@ ctest --test-dir build --output-on-failure
 
 從其他目錄啟動也可使用。執行檔目前使用建置時的專案絕對路徑尋找 Web 測試頁、Silero 與共享函式庫。移動目錄後請重新建置。這是開發版本，尚未封裝成可攜式安裝包。
 
+## 本機語音辨識
+
+預設使用 Paraformer 中文版 INT8（sherpa-onnx-paraformer-zh-2023-09-14），適合以中文為主的對話。輸出通常是簡體中文且沒有標點。需要多語辨識時可以切回原版 SenseVoice。兩個模型分開快取，切換後要重新啟動服務。下載和執行時請使用相同的 `AKIT_STT` 值。
+
+```bash
+export AKIT_STT=sensevoice  # 或 paraformer
+./scripts/models.sh
+./build/akit --self-test
+./scripts/assistant.sh
+```
+
+`--self-test` 在本機合成並辨識「現在幾點」，不使用麥克風或雲端服務。服務運行時可從 `/test/status` 的 `sttBackend` 核對載入的模型。此端點也會回傳連線憑證與對話，請勿公開完整內容。
+
 ## 如何測延遲
 
 `AKIT_PORT` 預設 41792，`VOICE_LLM_MODEL` 預設 gpt-5.4-mini。用 `AKIT_SILENCE_MS=180 ./build/akit` 可縮短預設的 230 ms 靜音判定，句中停頓可能被誤切。說「現在幾點」可測本地路徑。一般對話採用串流文字，遇到完整短語即合成，不用等整個回答，下一段可與播放重疊。MeloTTS 每段合成完成才會播放。
@@ -56,7 +69,7 @@ AKIT_ACP=opencode ~/Workspace/akit-cpp/build/akit
 
 - src/main.cpp 管理 HTTP 路由和測試頁狀態。
 - src/media.cpp 使用 libdatachannel、libopus 收發音訊。
-- src/voice.cpp 使用 sherpa-onnx 的 C API，處理 Silero、SenseVoice 與 MeloTTS。
+- src/voice.cpp 使用 sherpa-onnx 的 C API，處理 Silero、Paraformer 或 SenseVoice，以及 MeloTTS。
 - src/agent.cpp、src/stream.hpp 管理 libcurl、SSE、對話和短語切分。
 - src/acp.cpp 使用 POSIX 子程序與 ACP v1 stdio。
 - test-client/index.html 取自 opencode-akit，保留既有外觀與文字。

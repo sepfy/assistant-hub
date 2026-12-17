@@ -39,6 +39,7 @@ Json Runtime::status() {
           {"processing", processing.load()},
           {"connected", connected.load()},
           {"sttMode", "local"},
+          {"sttBackend", sttBackend()},
           {"ttsMode", "local"},
           {"events", history},
           {"conversation", chat}};
@@ -48,9 +49,15 @@ int main(int argc, char **argv) try {
   initSpeech();
   if (argc == 2 && std::string(argv[1]) == "--self-test") {
     auto t = Clock::now();
-    auto audio = speak("你好，今天的天氣很好。");
+    auto audio = speak("现在几点", 16000);
     std::cout << audio.size() << " samples in " << ms(t) << " ms\n";
-    return audio.empty();
+    if (audio.empty())
+      return 1;
+    audio.insert(audio.begin(), 3200, 0.f);
+    audio.resize(audio.size() + 4000);
+    auto text = recognize(audio);
+    std::cout << "STT: " << text << std::endl;
+    return text.find("现在几点") == std::string::npos && text.find("現在幾點") == std::string::npos;
   }
   std::random_device rng;
   for (int i = 0; i < 6; i++)

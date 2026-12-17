@@ -11,22 +11,35 @@ std::string require(std::string path) {
   return path;
 }
 } // namespace
+std::string sttBackend() {
+  return env("AKIT_STT", "paraformer");
+}
 void initSpeech() {
   auto root = env("AKIT_MODELS", env("HOME") + "/.cache/akit");
-  auto s = root + "/sensevoice/", t = root + "/tts/vits-melo-tts-zh_en/";
-  auto model = require(s + "model.int8.onnx"), tokens = require(s + "tokens.txt");
+  auto t = root + "/tts/vits-melo-tts-zh_en/";
   auto voice = require(t + "model.onnx"), vocab = require(t + "tokens.txt"),
        lex = require(t + "lexicon.txt"), dict = require(t + "dict");
   auto rules =
       require(t + "phone.fst") + "," + require(t + "date.fst") + "," + require(t + "number.fst");
   SherpaOnnxOfflineRecognizerConfig r{};
   r.feat_config = {16000, 80};
-  r.model_config.tokens = tokens.c_str();
   r.model_config.num_threads = 4;
   r.model_config.provider = "cpu";
-  r.model_config.sense_voice = {model.c_str(), "auto", 1};
+  auto backend = sttBackend();
+  if (backend != "paraformer" && backend != "sensevoice")
+    throw std::runtime_error("AKIT_STT must be paraformer or sensevoice");
+  auto dir = root + "/" + backend + "/";
+  auto model = require(dir + "model.int8.onnx"), tokens = require(dir + "tokens.txt");
+  r.model_config.tokens = tokens.c_str();
+  if (backend == "paraformer")
+    r.model_config.paraformer.model = model.c_str();
+  else
+    r.model_config.sense_voice = {model.c_str(), "auto", 1};
   r.decoding_method = "greedy_search";
   stt = SherpaOnnxCreateOfflineRecognizer(&r);
+  if (!stt)
+    throw std::runtime_error("Failed to initialize STT: " + backend);
+  std::cerr << "STT ready: " << backend << std::endl;
   SherpaOnnxOfflineTtsConfig c{};
   c.model.num_threads = 5;
   c.model.provider = "cpu";
@@ -48,7 +61,7 @@ void initSpeech() {
   float silence = std::clamp(std::stof(env("AKIT_SILENCE_MS", "230")), 100.f, 1000.f) / 1000;
   d.silero_vad = {AKIT_ROOT "/models/silero-vad/silero_vad.onnx", .5f, silence, .16f, 512, 18.f};
   vad = SherpaOnnxCreateVoiceActivityDetector(&d, 30);
-  if (!stt || !tts || !vad)
+  if (!tts || !vad)
     throw std::runtime_error("Model initialization failed");
 }
 void receiveAudio(const float *pcm, int n, bool reset) {
@@ -82,14 +95,14 @@ std::string recognize(const Audio &pcm) {
   SherpaOnnxDestroyOfflineStream(stream);
   return text;
 }
-Audio speak(std::string text) {
+Audio speak(std::string text, int sampleRate) {
   SherpaOnnxGenerationConfig config{};
   config.speed = 1.32f;
   config.silence_scale = 1.0f;
   auto a = SherpaOnnxOfflineTtsGenerateWithConfig(tts, text.c_str(), &config, nullptr, nullptr);
   if (!a)
     return {};
-  auto res = SherpaOnnxCreateLinearResampler(a->sample_rate, 24000, 11000, 6);
+  auto res = SherpaOnnxCreateLinearResampler(a->sample_rate, sampleRate, sampleRate == 16000 ? 7200 : 11000, 6);
   auto out = SherpaOnnxLinearResamplerResample(res, a->samples, a->n, 1);
   Audio samples(out->samples, out->samples + out->n);
   SherpaOnnxLinearResamplerResampleFree(out);
