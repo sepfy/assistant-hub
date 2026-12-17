@@ -126,8 +126,9 @@ chatToggle.onclick = () => setChatOpen(chatPanel.hidden);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !chatPanel.hidden) { setChatOpen(false); chatToggle.focus(); }
 });
-function renderConversation(items) {
+function renderConversation(items, partial) {
   const messages = items.filter(item => ['recognized', 'reply'].includes(item.state) && item.text);
+  if (partial) messages.push({state: 'partial', text: partial});
   const signature = JSON.stringify(messages);
   if (signature === conversationSignature) return;
   conversationSignature = signature;
@@ -137,9 +138,9 @@ function renderConversation(items) {
   for (const message of messages) {
     const row = document.createElement('article');
     row.className = 'chat-message';
-    row.dataset.role = message.state === 'recognized' ? 'user' : 'assistant';
+    row.dataset.role = message.state === 'reply' ? 'assistant' : 'user';
     const label = document.createElement('span'); label.className = 'chat-role';
-    label.textContent = message.state === 'recognized' ? 'You' : 'OpenCode';
+    label.textContent = message.state === 'partial' ? 'You …' : message.state === 'recognized' ? 'You' : 'OpenCode';
     const text = document.createElement('p'); text.className = 'chat-text';
     text.textContent = message.text;
     row.append(label, text); content.append(row);
@@ -289,14 +290,14 @@ async function poll() {
       track.enabled = !state.sttFailed && (state.fullDuplex === true || !state.speaking);
     });
     token.value = state.mediaToken;
-    renderConversation(state.conversation ?? state.events ?? []);
+    renderConversation(state.conversation ?? state.events ?? [], state.partial);
     renderDevice();
   } catch (e) {
     latestState = null;
     enabled = false; lastBinding = null; token.value = '';
     cleanup();
   }
-  setTimeout(poll, 750);
+  setTimeout(poll, latestState?.connected ? 150 : 750);
 }
 if (!previewOnly) poll();
 </script>

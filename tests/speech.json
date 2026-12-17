@@ -1,0 +1,4 @@
+[
+  {"language": "zh", "phrase": "现在几点", "expected": ["现在几点", "現在幾點"]},
+  {"language": "en", "phrase": "What time is it", "expected": ["what time is it", "What time is it"]}
+]

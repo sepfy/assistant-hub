@@ -1,4 +1,4 @@
-// Optional acceptance test. Use a dedicated AKIT process and synthetic audio only.
+// Optional acceptance test. Use a dedicated Assistant Hub process and synthetic audio only.
 // Each recognized utterance can incur a real Responses API charge.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -8,15 +8,15 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
-const base='http://127.0.0.1:'+(process.env.AKIT_PORT||41792);
+const base='http://127.0.0.1:'+(process.env.ASSISTANT_HUB_PORT||41792);
 const sample=resolve(process.argv[2]||'mic.wav');
 const count=Number(process.argv[3]||1);
 await access(sample);
 const status=()=>fetch(base+'/test/status').then(r=>r.json());
 const old=await status();
-assert.equal(old.backend,'akit-cpp');
+assert.equal(old.backend,'assistant-hub');
 assert.ok(!old.callID,'Use a separate idle server');
-const profile=await mkdtemp(join(tmpdir(),'akit-chrome-'));
+const profile=await mkdtemp(join(tmpdir(),'assistant-hub-chrome-'));
 const chrome=spawn('google-chrome',['--headless','--disable-gpu','--no-first-run',
   '--user-data-dir='+profile,'--remote-debugging-port=0','--use-fake-device-for-media-stream',
   '--use-fake-ui-for-media-stream','--use-file-for-fake-audio-capture='+sample,base],

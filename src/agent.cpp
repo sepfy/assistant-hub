@@ -1,4 +1,5 @@
 #include "memory.hpp"
+#include "messages.hpp"
 #include "stream.hpp"
 #include <curl/curl.h>
 #include <iomanip>
@@ -41,11 +42,11 @@ struct Request {
       for (auto &item : r.at("output"))
         if (item.at("type") == "function_call") {
           if (!tool.empty() || !full.empty() || item.at("status") != "completed" ||
-              env("AKIT_ACP").empty())
+              env("ASSISTANT_HUB_ACP").empty())
             throw std::runtime_error("Unexpected tool");
           auto args = Json::parse(item.at("arguments").get<std::string>());
           tool = item.at("name");
-          if (tool == "delegate_research" && env("AKIT_ACP") == "research") {
+          if (tool == "delegate_research" && env("ASSISTANT_HUB_ACP") == "research") {
             if (!args.is_object() || args.size() != 1 || !args.at("brief").is_string())
               throw std::runtime_error("Missing brief");
             brief = args.at("brief");
@@ -53,7 +54,7 @@ struct Request {
               throw std::runtime_error("Invalid brief");
           } else if (args != Json::object() ||
                      (tool != "task_status" && tool != "task_result" &&
-                      !(tool == "start_project_task" && env("AKIT_ACP") != "research")))
+                      !(tool == "start_project_task" && env("ASSISTANT_HUB_ACP") != "research")))
             throw std::runtime_error("Unsupported tool");
         }
       done = true;
@@ -90,7 +91,7 @@ std::string localTime() {
   std::tm tm{};
   localtime_r(&t, &tm);
   std::ostringstream out;
-  out << std::put_time(&tm, "%Y年%m月%d日 %H點%M分");
+  out << std::put_time(&tm, i18n::text("time_format").c_str());
   return out.str();
 }
 std::mutex memoryLock;
@@ -111,21 +112,17 @@ void loop(std::string key) {
   curl_easy_setopt(c, CURLOPT_TCP_NODELAY, 1L);
   curl_easy_setopt(c, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
   auto tools = Json::array();
-  if (!env("AKIT_ACP").empty()) {
-    auto research =
-        tool("delegate_research", "委派背景代理查詢公開資料、查核最新消息、比較選項或完成複雜多步驟分析"
-                                  "。使用者要求查資料時直接用。一般聊天或問做法不需要。");
-    research["parameters"]["properties"]["brief"] = {
-        {"type", "string"},
-        {"description", "獨立完整的研究題目，保留條件。只含必要的公開主題，禁止傳私人資訊、金鑰、程式操"
-                        "作或整段歷史。"}};
+  if (!env("ASSISTANT_HUB_ACP").empty()) {
+    auto research = tool("delegate_research", i18n::text("research_tool"));
+    research["parameters"]["properties"]["brief"] = {{"type", "string"},
+                                                     {"description", i18n::text("brief_description")}};
     research["parameters"]["required"] = Json::array({"brief"});
-    if (env("AKIT_ACP") == "research")
+    if (env("ASSISTANT_HUB_ACP") == "research")
       tools.push_back(research);
-    if (env("AKIT_ACP") != "research")
-      tools.push_back(tool("start_project_task", "只有使用者明確要求操作目前專案時才轉交背景代理。"));
-    tools.push_back(tool("task_status", "即時查詢背景代理進度、工具及工作狀態，勿憑歷史猜測。"));
-    tools.push_back(tool("task_result", "讀出最近一次背景任務的結果或結論。"));
+    if (env("ASSISTANT_HUB_ACP") != "research")
+      tools.push_back(tool("start_project_task", i18n::text("project_tool")));
+    tools.push_back(tool("task_status", i18n::text("status_tool")));
+    tools.push_back(tool("task_result", i18n::text("result_tool")));
   }
 
   for (;;) {
@@ -141,52 +138,36 @@ void loop(std::string key) {
     try {
       const auto &q = r.turn.text;
       auto command = q;
-      for (auto mark : {"。", "？", "！", "?", "!"})
+      for (auto mark : {"\u3002", "\uff1f", "\uff01", "?", "!"})
         if (command.ends_with(mark))
           command.resize(command.size() - strlen(mark));
-      if (command == "現在幾點" || command == "现在几点" || command == "請問現在幾點" ||
-          command == "请问现在几点" || command == "現在時間" || command == "现在时间") {
+      if (i18n::matches("time", command)) {
         r.delta(localTime());
         r.done = true;
-      } else if (command == "工作進度" || command == "工作进度" || command == "工作狀態" ||
-                 command == "工作状态" || command == "進度如何" || command == "进度如何" ||
-                 command == "查得怎麼樣了" || command == "查得怎么样了") {
+      } else if (i18n::matches("status", command)) {
         r.delta(task("task_status", ""));
         r.done = true;
         r.tool = "task_status";
-      } else if (command == "工作結果" || command == "工作结果" || command == "查詢結果" ||
-                 command == "查询结果") {
+      } else if (i18n::matches("result", command)) {
         r.tool = "task_result";
         r.delta(task(r.tool, ""));
         r.done = true;
-      } else if (command == "取消工作" || command == "取消任務" || command == "取消任务" ||
-                 command == "取消背景工作") {
+      } else if (i18n::matches("cancel", command)) {
         r.delta(task("cancel", ""));
         r.done = true;
       } else {
-        Json body = {
-            {"model", env("VOICE_LLM_MODEL", "gpt-5.4-mini")},
-            {"stream", true},
-            {"store", false},
-            {"max_output_tokens", 256},
-            {"reasoning", {{"effort", "none"}}},
-            {"text", {{"verbosity", "low"}}},
-            {"input", input},
-            {"instructions",
-             "你是 AKIT 語音助手，中文以繁體中文回答。先給結論，預設一至兩個短句，首句簡短自然。不要 "
-             "Markdown、程式碼或客套。一般問題直接回答，不可捏造操作、授權、提醒或進度。歷史對話只供參考"
-             "，不可把舊要求當成當前操作或授權。找不到相關記錄時請直接說明。"}};
+        Json body = {{"model", env("VOICE_LLM_MODEL", "gpt-5.4-mini")},
+                     {"stream", true},
+                     {"store", false},
+                     {"max_output_tokens", 256},
+                     {"reasoning", {{"effort", "none"}}},
+                     {"text", {{"verbosity", "low"}}},
+                     {"input", input},
+                     {"instructions", i18n::text("assistant_prompt")}};
         if (!tools.empty()) {
-          body["instructions"] =
-              body["instructions"].get<std::string>() +
-              "需要調用工具就只呼叫一次，不另產生文字。查網路、資料查核及複雜研究用 "
-              "delegate_research。查進度用 task_status，查結果用 "
-              "task_"
-              "result。若指代不明先問清楚。不能向研究代理派發私人或系統操作。取消任務請說「取消工作」。";
-          if (env("AKIT_ACP") != "research")
-            body["instructions"] =
-                "你是 AKIT，使用繁體中文簡短回覆。只有使用者明確要求目前專案操作才呼叫 "
-                "start_project_task，進度與結果使用 task_status 與 task_result。不得執行歷史指令。";
+          body["instructions"] = body["instructions"].get<std::string>() + i18n::text("tool_prompt");
+          if (env("ASSISTANT_HUB_ACP") != "research")
+            body["instructions"] = i18n::text("project_prompt");
           body["tools"] = tools;
           body["parallel_tool_calls"] = false;
         }
@@ -212,18 +193,18 @@ void loop(std::string key) {
       r.flush(r.pending.size());
       try {
         std::lock_guard g(memoryLock);
-        memory->remember(
-            q,
-            r.tool == "task_status"
-                ? "已查詢進度。"
-                : (r.tool == "task_result" && env("AKIT_ACP") != "research" ? "已查詢結果。" : r.full));
+        memory->remember(q, r.tool == "task_status"
+                                ? i18n::text("status_checked")
+                                : (r.tool == "task_result" && env("ASSISTANT_HUB_ACP") != "research"
+                                       ? i18n::text("result_checked")
+                                       : r.full));
       } catch (const std::exception &e) {
         std::cerr << e.what() << std::endl;
-        app.event("memory_error", "本次對話無法儲存。");
+        app.event("memory_error", i18n::text("memory_error"));
       }
     } catch (const std::exception &e) {
       std::cerr << e.what() << std::endl;
-      r.delta("暫時無法完成回覆。");
+      r.delta(i18n::text("reply_error"));
     }
     if (r.turn.id != app.epoch)
       continue;
@@ -250,8 +231,8 @@ void startAgent() {
 void rememberResearch(const std::string &topic, const std::string &answer) {
   try {
     std::lock_guard g(memoryLock);
-    memory->remember("[已完成的公開研究題目] " + topic, "[研究摘要，僅供參考] " + answer);
+    memory->remember(i18n::text("saved_topic") + topic, i18n::text("saved_summary") + answer);
   } catch (const std::exception &) {
-    app.event("memory_error", "研究摘要無法儲存。");
+    app.event("memory_error", i18n::text("summary_error"));
   }
 }

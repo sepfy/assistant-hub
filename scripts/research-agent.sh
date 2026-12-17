@@ -2,7 +2,7 @@
 # Independent OpenCode configuration for read-only public research.
 set -euo pipefail
 umask 077
-base="$HOME/.local/state/akit/research"
+base="$HOME/.local/state/assistant-hub/research"
 mkdir -p "$base"/{config,data,work,state}
 export XDG_CONFIG_HOME="$base/config" XDG_DATA_HOME="$base/data" XDG_STATE_HOME="$base/state"
 cd "$base/work"

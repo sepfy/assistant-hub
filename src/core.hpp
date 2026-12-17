@@ -59,10 +59,6 @@ struct Turn {
   Time end;
   std::string text;
 };
-struct Utterance {
-  Turn turn;
-  Audio audio;
-};
 struct Playback {
   Turn turn;
   Audio audio;
@@ -78,13 +74,13 @@ struct Runtime {
       transcribing{false};
   std::atomic<int> track{-1}, pc{-1};
   Queue<Packet> packets;
-  Queue<Utterance> utterances;
+  std::atomic<uint64_t> segment{0};
   Queue<Turn> prompts, phrases;
   Queue<Playback> playback;
   std::mutex lock;
   Json history = Json::array(), chat = Json::array();
   int serial = 0;
-  std::string call;
+  std::string call, partial;
   void event(std::string state, std::string text = {});
   void metric(std::string key, Time start) { event(key, std::to_string(ms(start))); }
   Json status();

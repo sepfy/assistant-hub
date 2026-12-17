@@ -1,4 +1,5 @@
 #include "memory.hpp"
+#include "messages.hpp"
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -35,9 +36,8 @@ Words terms(const std::string &s) {
       previous.clear();
   }
   finish();
-  for (auto x : {"記得", "记得", "之前", "以前", "我們", "我们", "我說", "我说", "什麼", "什么", "可以",
-                 "上次", "請問", "请问", "我的", "是不是", "有沒有"})
-    out.erase(x);
+  for (const auto &word : i18n::catalog().at("stop_words"))
+    out.erase(word.get_ref<const std::string &>());
   return out;
 }
 std::string clip(std::string s, size_t n) {
@@ -50,16 +50,16 @@ std::string clip(std::string s, size_t n) {
 }
 } // namespace
 fs::path Memory::location() {
-  auto override = env("AKIT_MEMORY_FILE");
+  auto override = env("ASSISTANT_HUB_MEMORY_FILE");
   if (override == "off")
     return {};
   if (!override.empty())
     return override;
   // Extra ports and coding sessions do not share the personal assistant's history.
-  if (env("AKIT_PORT", "41792") != "41792" ||
-      (!env("AKIT_ACP").empty() && env("AKIT_ACP") != "research"))
+  if (env("ASSISTANT_HUB_PORT", "41792") != "41792" ||
+      (!env("ASSISTANT_HUB_ACP").empty() && env("ASSISTANT_HUB_ACP") != "research"))
     return {};
-  auto dir = fs::path(env("HOME")) / ".local/state/akit";
+  auto dir = fs::path(env("HOME")) / ".local/state/assistant-hub";
   fs::create_directories(dir);
   if (chmod(dir.c_str(), 0700))
     throw std::runtime_error("Cannot protect memory directory");
@@ -70,7 +70,7 @@ Memory::Memory(fs::path destination) : file(std::move(destination)) {
     return;
   auto parsed = Json::parse(readFile(file.string()), nullptr, false);
   if (!parsed.is_array())
-    throw std::runtime_error("Invalid AKIT history. File preserved.");
+    throw std::runtime_error("Invalid Assistant Hub history. File preserved.");
   for (auto &t : parsed) {
     if (!t.is_object() || !t["user"].is_string() || !t["assistant"].is_string())
       throw std::runtime_error("Invalid history entry");
@@ -102,7 +102,7 @@ void Memory::save() const {
     ok = false;
   if (!ok || rename(tmp.c_str(), file.c_str())) {
     unlink(tmp.c_str());
-    throw std::runtime_error("Cannot save AKIT memory");
+    throw std::runtime_error("Cannot save Assistant Hub memory");
   }
 }
 void Memory::remember(std::string user, std::string answer) {
@@ -145,8 +145,8 @@ Json Memory::context(const std::string &question) const {
   auto add = [&](size_t i, bool old) {
     for (auto role : {"user", "assistant"}) {
       auto message = turns[i][role].get<std::string>();
-      input.push_back(
-          {{"role", role}, {"content", old ? "[較早對話摘錄] " + clip(message, 540) : message}});
+      input.push_back({{"role", role},
+                       {"content", old ? i18n::text("earlier_turn") + clip(message, 540) : message}});
     }
   };
   for (auto [score, i] : matches)

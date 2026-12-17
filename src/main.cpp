@@ -1,4 +1,5 @@
-#include "core.hpp"
+#include "messages.hpp"
+#include "stt.hpp"
 #include <csignal>
 #include <httplib.h>
 #include <random>
@@ -6,6 +7,8 @@ Runtime app;
 static std::string token;
 void Runtime::event(std::string state, std::string text) {
   std::lock_guard guard(lock);
+  if (state == "input_start" || state == "input_stop" || state == "closed")
+    partial.clear();
   Json e = {{"id", ++serial}, {"state", state}, {"text", text}};
   history.push_back(e);
   if (history.size() > 80)
@@ -30,7 +33,7 @@ void Runtime::interrupt() {
 Json Runtime::status() {
   std::lock_guard guard(lock);
   return {{"enabled", true},
-          {"backend", "akit-cpp"},
+          {"backend", "assistant-hub"},
           {"bindingID", token},
           {"mediaToken", token},
           {"fullDuplex", true},
@@ -39,6 +42,7 @@ Json Runtime::status() {
           {"processing", processing.load()},
           {"connected", connected.load()},
           {"sttMode", "local"},
+          {"partial", partial},
           {"sttBackend", sttBackend()},
           {"ttsMode", "local"},
           {"events", history},
@@ -46,25 +50,40 @@ Json Runtime::status() {
 }
 int main(int argc, char **argv) try {
   signal(SIGPIPE, SIG_IGN);
+  if (argc == 2 && std::string(argv[1]) == "--list-stt") {
+    for (const auto &id : stt::available())
+      std::cout << id << '\n';
+    return 0;
+  }
   initSpeech();
   if (argc == 2 && std::string(argv[1]) == "--self-test") {
-    auto t = Clock::now();
-    auto audio = speak("现在几点", 16000);
-    std::cout << audio.size() << " samples in " << ms(t) << " ms\n";
-    if (audio.empty())
-      return 1;
-    audio.insert(audio.begin(), 3200, 0.f);
-    audio.resize(audio.size() + 4000);
-    auto text = recognize(audio);
-    std::cout << "STT: " << text << std::endl;
-    return text.find("现在几点") == std::string::npos && text.find("現在幾點") == std::string::npos;
+    const auto cases = Json::parse(readFile(ASSISTANT_HUB_ROOT "/tests/speech.json"));
+    bool passed = !cases.empty();
+    for (const auto &sample : cases) {
+      auto t = Clock::now();
+      auto audio = speak(sample.at("phrase").get<std::string>(), 16000);
+      if (audio.empty())
+        throw std::runtime_error("Speech synthesis produced no audio");
+      audio.insert(audio.begin(), 3200, 0.f);
+      audio.resize(audio.size() + 4000);
+      auto text = recognize(audio);
+      const auto &expected = sample.at("expected");
+      bool ok = std::any_of(expected.begin(), expected.end(), [&](const Json &phrase) {
+        return text.find(phrase.get_ref<const std::string &>()) != std::string::npos;
+      });
+      std::cout << sample.at("language").get<std::string>() << (ok ? " PASS " : " FAIL ") << ms(t)
+                << " ms: " << text << std::endl;
+      passed &= ok;
+    }
+    return passed ? 0 : 1;
   }
+  i18n::catalog();
   std::random_device rng;
   for (int i = 0; i < 6; i++)
     token += std::to_string(rng()) + ".";
-  int port = std::stoi(env("AKIT_PORT", "41792"));
+  int port = std::stoi(env("ASSISTANT_HUB_PORT", "41792"));
   auto host = "127.0.0.1:" + std::to_string(port);
-  auto page = readFile(AKIT_ROOT "/test-client/index.html");
+  auto page = readFile(ASSISTANT_HUB_ROOT "/test-client/index.html");
   startAgent();
   startMedia();
   startSpeech();
@@ -104,7 +123,7 @@ int main(int argc, char **argv) try {
   });
   if (!server.bind_to_port("127.0.0.1", port))
     throw std::runtime_error("Port in use");
-  std::cout << "AKIT C++ ready http://" << host << std::endl;
+  std::cout << "Assistant Hub ready http://" << host << std::endl;
   server.listen_after_bind();
   std::_Exit(0);
 } catch (const std::exception &e) {

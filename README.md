@@ -1,32 +1,12 @@
-# AKIT C++ 語音測試版
+# Assistant Hub
 
-Linux x86-64 的單一使用者語音助手。啟動後打開 [原版 Web 測試頁](http://127.0.0.1:41792)，點電源，允許麥克風。只監聽本機 IPv4。Ctrl+C 結束程序。
+Assistant Hub is a single-user C++ voice assistant for Linux x86-64. The browser sends audio over WebRTC. The local process detects speech, transcribes it, and synthesizes replies. General conversation uses the OpenAI Responses API. Optional background research runs through OpenCode.
 
-```bash
-cd ~/Workspace/akit-cpp
-./scripts/assistant.sh
-```
+## Build and test
 
-金鑰依序讀取 `VOICE_LLM_KEY_FILE`、`OPENAI_API_KEY`、`~/Documents/oai`。原始音訊在本機處理。這是單人服務，測試頁和狀態資料只適合信任的主機。
+Tested on Ubuntu 24.04 x86-64. Use a C++20 toolchain with `std::format` support, such as GCC 13, plus CMake 3.20 or newer, Make, curl, unzip, tar, bzip2, apt, OpenSSL 3, `libcurl.so.4`, and `libopus.so.0`. The build script downloads development files into `.deps/`. Models default to `~/.cache/assistant-hub`. Keep both caches out of version control.
 
-## 研究助手
-
-`./scripts/assistant.sh` 啟動公開研究模式，需已安裝 opencode。直接執行 `./build/akit` 在未設定 AKIT_ACP 時只聊天。網頁外觀與原版相同。
-
-- 說「幫我上網查一下適合一般電腦的中文語音模型，附上來源」讓前景模型呼叫 `delegate_research`。對話欄會顯示派發的題目。一次只執行一項工作，期間仍能聊天。
-- 說「工作進度」或「進度如何」直接查狀態。其他問法可由模型呼叫 `task_status`。進度取自 ACP 的工具、計畫與時間，工具結束不代表整個工作完成。每 25 秒檢查是否適合主動播報，收音或播音中會略過。
-- 完成後對話欄顯示文字與代理提供的來源，閒置時播報摘要。「工作結果」或 `task_result` 可重聽本次程序最近的結果。中斷連線不會停止工作。「取消工作」或終端機 `/cancel` 會送出取消要求。
-- 公開研究使用獨立的 OpenCode 設定與工作目錄，僅允許 websearch、webfetch 與 todowrite。這是工具權限設定，沒有作業系統層級的沙箱。勿把私密資料或憑證放入研究題目。研究問題會交給 OpenCode、OpenAI 與網路搜尋服務，可能產生額外費用。OpenCode 自己的會話與日誌位於 `~/.local/state/akit/research`。研究模式不載入個人 MCP 設定。普通專案操作另見下方 ACP 章節。
-
-## 對話記憶
-
-預設 41792 的聊天及研究模式用 `~/.local/state/akit/history.json` 保留最近 1000 筆對話或研究摘要。使用者檔案權限 0600，內容為明文。重啟會保留記憶，但不會將舊紀錄重新顯示在網頁。送往前景 OpenAI Responses API 的文字包含最近六輪和最多兩輪按關鍵字比對的舊對話，使用 `store:false`。未做語意向量搜尋，繁簡用字或同義詞可能影響查找。
-
-其他連接埠及專案模式預設只用短期記憶。可指定 `AKIT_MEMORY_FILE` 覆寫，請使用單一程序獨享的檔案。設為 `off` 可停用對話記憶落盤。若想重新開始，先停止服務，再將 history.json 移至備份位置。這不會清除 OpenCode 的獨立資料。
-
-## 編譯與驗證
-
-已在 Ubuntu 24.04 x86-64 測試。需要 C++20、CMake、make、curl、unzip、tar、bzip2、apt、OpenSSL 3、libcurl.so.4 與 libopus.so.0。相依的開發檔下載並解開到本機 .deps，勿把這個資料夾提交。模型預設沿用 ~/.cache/akit。主程式沒有 Node 或 Python 依賴，模擬 ACP 測試使用 Node。
+Run these commands from the repository root. The model download script and catalog test use the Python 3 standard library. The server itself does not require Python or Node.js. The mock ACP test requires Node.js.
 
 ```bash
 ./scripts/models.sh
@@ -34,46 +14,138 @@ cd ~/Workspace/akit-cpp
 ctest --test-dir build --output-on-failure
 ```
 
-從其他目錄啟動也可使用。執行檔目前使用建置時的專案絕對路徑尋找 Web 測試頁、Silero 與共享函式庫。移動目錄後請重新建置。這是開發版本，尚未封裝成可攜式安裝包。
+The tests exercise Chinese and English speech, streamed text, memory retrieval, and a mock agent. The speech test synthesizes two fixed phrases and transcribes them locally. It needs neither a microphone nor an API key. Run it separately with `./build/assistant-hub --self-test`.
 
-## 本機語音辨識
+You can launch the binary from another directory. Rebuild after moving the checkout because the binary uses build-time paths for libraries, the STT catalog, Silero VAD, the web client, language resources, and speech test fixtures.
 
-預設使用 Paraformer 中文版 INT8（sherpa-onnx-paraformer-zh-2023-09-14），適合以中文為主的對話。輸出通常是簡體中文且沒有標點。需要多語辨識時可以切回原版 SenseVoice。兩個模型分開快取，切換後要重新啟動服務。下載和執行時請使用相同的 `AKIT_STT` 值。
+## Start a session
+
+The server checks `VOICE_LLM_KEY_FILE`, then `OPENAI_API_KEY`, then `~/Documents/oai`. Keep the key outside the repository. For example, if you have saved it in a private file, run
 
 ```bash
-export AKIT_STT=sensevoice  # 或 paraformer
-./scripts/models.sh
-./build/akit --self-test
+export VOICE_LLM_KEY_FILE="$HOME/.config/assistant-hub/oai"
+./build/assistant-hub
+```
+
+Open [the web client](http://127.0.0.1:41792), click the power button, and allow microphone access. Press Ctrl+C in the terminal to stop the server. The server listens only on IPv4 loopback. Use a trusted machine. The `/test/status` response includes connection credentials and conversation text, so avoid sharing the full response.
+
+With `ASSISTANT_HUB_ACP` unset, the binary runs in chat mode. For public research, install OpenCode and start the following script instead.
+
+```bash
 ./scripts/assistant.sh
 ```
 
-`--self-test` 在本機合成並辨識「現在幾點」，不使用麥克風或雲端服務。服務運行時可從 `/test/status` 的 `sttBackend` 核對載入的模型。此端點也會回傳連線憑證與對話，請勿公開完整內容。
+## Audio and streaming
 
-## 如何測延遲
+The browser streams Opus packets over WebRTC. Silero VAD detects continuous speech and waits for a pause. The recognizer then processes the completed segment. Neither configured backend produces partial transcripts while you speak.
 
-`AKIT_PORT` 預設 41792，`VOICE_LLM_MODEL` 預設 gpt-5.4-mini。用 `AKIT_SILENCE_MS=180 ./build/akit` 可縮短預設的 230 ms 靜音判定，句中停頓可能被誤切。說「現在幾點」可測本地路徑。一般對話採用串流文字，遇到完整短語即合成，不用等整個回答，下一段可與播放重疊。MeloTTS 每段合成完成才會播放。
+The assistant streams text from the language model and sends complete phrases to MeloTTS. Playback can overlap synthesis of the next phrase. Each phrase must finish synthesis before its own playback begins.
 
-終端機及 /test/status 的事件使用毫秒。stop_to_first_rtp_ms 是 VAD 交出語段後到送出第一包 RTP 的時間，含辨識、等待模型及合成，不含靜音判定、瀏覽器抖動緩衝或喇叭。llm_first_text_ms 和 first_phrase_ms 同起點，不能相加。純本機指令沿用同一套文字輸出計時，此時沒有呼叫 LLM。
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `ASSISTANT_HUB_PORT` | `41792` | Local web client port |
+| `ASSISTANT_HUB_MODELS` | `~/.cache/assistant-hub` | Model directory |
+| `ASSISTANT_HUB_STT` | `paraformer` | Speech recognizer |
+| `ASSISTANT_HUB_PARTIAL_MS` | `300` | Preview interval in milliseconds (100–5000). Set to 0 for final recognition only. |
+| `ASSISTANT_HUB_SILENCE_MS` | `230` | Silence before ending a speech segment, clamped to 100–1000 ms |
+| `VOICE_LLM_MODEL` | `gpt-5.4-mini` | Foreground conversation model |
 
-## 選用 ACP
+### Switch speech recognition models
 
-一般啟動不開啟專案操作。要測背景工作，可從目標專案目錄執行以下指令。opencode 可替換為 codex 或 claude，需先安裝並登入 opencode、codex-acp 或 claude-agent-acp。
+Run `./build/assistant-hub --list-stt` to list registered model IDs, including models you have yet to download. The default is Paraformer Mandarin INT8 (`sherpa-onnx-paraformer-zh-2023-09-14`), which usually returns Simplified Chinese without punctuation. For multilingual speech, try SenseVoice. The two models have separate caches. Use the same setting during download and launch, and restart the process after switching. Check `sttBackend` in `/test/status` to confirm which model loaded.
 
 ```bash
-AKIT_ACP=opencode ~/Workspace/akit-cpp/build/akit
+export ASSISTANT_HUB_STT=sensevoice
+./scripts/models.sh
+./build/assistant-hub --self-test
+./build/assistant-hub
 ```
 
-啟用後，麥克風可觸發專案操作。外部代理沿用自己的存取權限。一次一項工作，可說「工作進度」或「取消工作」，亦可在終端輸入 `/task 指令`、`/status`、`/cancel`。授權只接受互動終端的 `/allow 六位代碼`，`/deny`、逾時 60 秒或無互動終端均拒絕。結束前請先確認背景工作狀態。此版限瀏覽器 WebRTC Opus，尚未接入 Pico HTTPS 閘道。
+Use `unset ASSISTANT_HUB_STT` to restore Paraformer for the next launch. The server loads one model at startup. Both backends run locally on CPU.
 
-## 原始碼
+### Partial and final recognition
 
-- src/main.cpp 管理 HTTP 路由和測試頁狀態。
-- src/media.cpp 使用 libdatachannel、libopus 收發音訊。
-- src/voice.cpp 使用 sherpa-onnx 的 C API，處理 Silero、Paraformer 或 SenseVoice，以及 MeloTTS。
-- src/agent.cpp、src/stream.hpp 管理 libcurl、SSE、對話和短語切分。
-- src/acp.cpp 使用 POSIX 子程序與 ACP v1 stdio。
-- test-client/index.html 取自 opencode-akit，保留既有外觀與文字。
+The chat panel shows a temporary transcript while you speak. One CPU worker decodes the accumulated audio every 300 ms after speech detection. It keeps only the latest pending preview and prioritizes final segments. Periodic previews stop after 18 seconds of audio to bound the work per decode. This uses repeated offline inference and consumes more CPU than final-only recognition.
 
-### 選用 Chrome 回播驗證
+With a silence threshold of at least 200 ms, a second detector tries a candidate 128 ms before the normal endpoint. Only the normal detector ends the utterance. A nonempty cached result is reused only for identical audio in the same utterance and session. If speech resumes or the audio differs, the full final segment is decoded as needed.
 
-另開不啟用 ACP 的測試程序。準備包含一段合成語音的單聲道 WAV，頭尾各留至少三秒靜音。使用 Google Chrome 和 Node.js 22 以上，執行 `node tests/browser.mjs /path/to/mic.wav 1`。最後的數字是預期的完整播放次數。測試會開啟無頭瀏覽器，用指定音檔當麥克風，檢查 WebRTC 收包、音訊能量及耗時。這項測試會實際呼叫 OpenAI，可能產生費用。一般 CTest 不會呼叫 OpenAI。
+`/test/status` exposes the current draft in `partial`. Only the final `recognized` event enters the conversation and assistant queue. The `stt_reused` event marks a cache hit. `stt_final_ms` measures the remaining wait after the normal endpoint, excluding earlier CPU work. Set `ASSISTANT_HUB_PARTIAL_MS=0` to disable both previews and the early detector.
+
+### Add a speech recognition model
+
+The downloader and server read [models/stt.json](models/stt.json). For a compatible sherpa-onnx checkpoint, copy an existing JSON object under a new model ID. IDs accept letters, digits, underscores, and hyphens. Each ID names a separate cache directory.
+
+| Field | Value |
+|---|---|
+| `architecture` | `paraformer` or `sensevoice` |
+| `archive` | sherpa-onnx ASR release archive name without `.tar.bz2` |
+| `model_file` | ONNX filename alongside `tokens.txt` inside the archive |
+| `model_sha256` | SHA-256 of the extracted ONNX file |
+| `tokens_sha256` | SHA-256 of the extracted `tokens.txt` |
+
+Use the new ID in the commands above. No rebuild is needed for a compatible checkpoint. Use a fresh ID when changing weights so the old cache stays available.
+
+For another sherpa-onnx offline architecture, extend the configuration in [src/stt.cpp](src/stt.cpp). For a different inference engine, implement [`stt::Recognizer`](src/stt.hpp) and select it in `stt::load`. The input is a complete utterance of mono 16 kHz float samples. Return a UTF-8 transcript or an empty string for silence. Engines with different asset layouts also need download support in `scripts/models.sh`.
+
+The local time, task status, result, and cancellation shortcuts recognize the Mandarin phrases in [the language catalog](locales/zh-TW.json). The catalog also contains prompts, spoken status messages, and memory search exclusions. Restart the process after editing it. The English speech test checks recognition only.
+
+### Measure latency
+
+Ask for the current time in Mandarin to exercise the local path. To try a shorter pause, run `ASSISTANT_HUB_SILENCE_MS=180 ./build/assistant-hub`. Shorter pauses can split a sentence too early.
+
+The terminal and `/test/status` report milliseconds. The `stop_to_first_rtp_ms` timer starts when VAD delivers a segment and ends at the first outbound audio packet. It includes recognition, response generation, and synthesis. It excludes the silence threshold, browser jitter buffer, and speaker playback. The `llm_first_text_ms` and `first_phrase_ms` timers share a start time. Do not add them together. Local shortcuts emit the same timing events even when no model request is sent.
+
+### Browser playback test
+
+Use a separate idle chat process with ACP disabled, Google Chrome, and Node.js 22 or newer. Prepare a mono WAV with one synthetic utterance and at least three seconds of silence at each end. Match the test port to the server port.
+
+```bash
+ASSISTANT_HUB_PORT=41823 ./build/assistant-hub
+# In another terminal
+ASSISTANT_HUB_PORT=41823 node tests/browser.mjs /path/to/mic.wav 1
+```
+
+The final argument is the expected number of completed replies. Headless Chrome uses the WAV as its microphone. The test checks received WebRTC packets, audio energy, and timing. General requests can incur OpenAI charges. The standard CTest suite makes no OpenAI calls.
+
+## Background research
+
+Ask the assistant to research a topic and cite sources. The foreground model can call `delegate_research` and show the topic in the transcript. You can keep talking while one job runs. Disconnecting the browser leaves the job running.
+
+- Ask for progress to invoke `task_status`. Progress uses the agent's plan, tool events, and elapsed time. A completed tool call does not mean the whole job has finished. The assistant checks whether to announce progress every 25 seconds and skips announcements while listening or speaking.
+- The transcript shows the answer and any sources the agent provides. The assistant reads a summary when idle. Use `task_result` to repeat the latest result from this process.
+- Use the voice cancellation shortcut or type `/cancel` in the terminal to request cancellation.
+
+The research agent uses separate OpenCode settings and a working directory under `~/.local/state/assistant-hub/research`. It allows only `websearch`, `webfetch`, and `todowrite` and skips personal MCP settings. These permissions do not provide OS-level isolation. Research prompts may reach OpenCode, OpenAI, and search providers and can incur charges. Keep private data and credentials out of research prompts.
+
+## Memory
+
+Chat and research on the default port retain up to 1,000 turns or research summaries in `~/.local/state/assistant-hub/history.json`. This plaintext file uses mode `0600`. Memory survives restarts, but the browser does not reload earlier transcripts. Requests use `store: false` and include the latest six turns plus up to two older keyword matches. Search uses text matching, so synonyms and different Chinese writing systems can affect recall.
+
+Other ports and project mode use short-term memory by default. Set `ASSISTANT_HUB_MEMORY_FILE` to a path used by only one process, or set it to `off` to disable disk storage. To reset memory, stop the process and move the history file to a backup location. OpenCode maintains its own sessions and logs separately.
+
+## Optional project mode
+
+Install and authenticate `opencode`, `codex-acp`, or `claude-agent-acp`. Run the binary from the target project directory, substituting the actual binary path and choosing `opencode`, `codex`, or `claude` for `ASSISTANT_HUB_ACP`.
+
+```bash
+ASSISTANT_HUB_ACP=opencode /path/to/assistant-hub/build/assistant-hub
+```
+
+Microphone input can initiate project operations with the external agent's permissions. The terminal accepts `/task <instruction>`, `/status`, and `/cancel`. Only an interactive terminal can approve a request with `/allow <six-digit-code>`. The assistant rejects requests on `/deny`, after 60 seconds, or without an interactive terminal. Check active work before stopping the process.
+
+## Source layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/main.cpp` | HTTP routes, status, and speech self-test |
+| `src/media.cpp` | WebRTC and Opus transport |
+| `src/voice.cpp` | Silero VAD, speech queues, and MeloTTS |
+| `src/stt.hpp`, `src/stt.cpp` | Recognition interface, model selection, and sherpa-onnx offline inference |
+| `models/stt.json` | Speech recognition models and file checksums |
+| `src/agent.cpp`, `src/stream.hpp` | Responses API, server-sent events, and phrase boundaries |
+| `src/acp.cpp` | Agent subprocesses and ACP v1 over standard input and output |
+| `src/memory.cpp` | Local conversation history and keyword retrieval |
+| `src/messages.hpp`, `locales/` | Shared language resources |
+| `test-client/index.html` | WebRTC browser client |
+
+This development build supports browser WebRTC with Opus. The Pico HTTPS gateway is not integrated.

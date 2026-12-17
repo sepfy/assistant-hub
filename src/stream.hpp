@@ -35,13 +35,13 @@ inline size_t boundary(const std::string &s, bool first) {
       ++i;
     auto c = std::string_view(s).substr(start, i - start);
     ++count;
-    if (c == "。" || c == "！" || c == "？" || c == "!" || c == "?" || c == "\n" ||
+    if (c == "\u3002" || c == "\uff01" || c == "\uff1f" || c == "!" || c == "?" || c == "\n" ||
         (c == "." && i < s.size() && s[i] == ' '))
       return i;
     if (count >= (first ? 6 : 13) &&
-        (c == "，" || c == "；" || (c == "," && i < s.size() && s[i] == ' ')))
+        (c == "\uff0c" || c == "\uff1b" || (c == "," && i < s.size() && s[i] == ' ')))
       return i;
-    if (count >= (first ? 18 : 36) && (c == " " || c == "、"))
+    if (count >= (first ? 18 : 36) && (c == " " || c == "\u3001"))
       return i;
     if (count >= 42 && c.size() == 3)
       return i;

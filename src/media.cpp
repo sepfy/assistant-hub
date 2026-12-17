@@ -189,7 +189,7 @@ Json offer(std::string sdp) {
         gathered = id;
     });
     rtcTrackInit audio{
-        RTC_DIRECTION_SENDRECV, RTC_CODEC_OPUS, pt, ssrc, mid.c_str(), "akit", "akit", "mic", nullptr};
+        RTC_DIRECTION_SENDRECV, RTC_CODEC_OPUS, pt, ssrc, mid.c_str(), "assistant-hub", "assistant-hub", "mic", nullptr};
     int tr = app.track = rtcAddTrackEx(pc, &audio);
     if (tr < 0 || rtcSetMessageCallback(tr, incoming) < 0 ||
         rtcSetRemoteDescription(pc, sdp.c_str(), "offer") < 0 ||

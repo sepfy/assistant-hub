@@ -1,0 +1,16 @@
+{
+  "paraformer": {
+    "architecture": "paraformer",
+    "archive": "sherpa-onnx-paraformer-zh-2023-09-14",
+    "model_file": "model.int8.onnx",
+    "model_sha256": "f36a0433bcf096bd6d6f11b80a3ac8bed110bdca632fe0d731df8d1a84475945",
+    "tokens_sha256": "59aba8873a2ed1e122c25fee421e25f283b63290efbde85c1f01a853d83cb6e6"
+  },
+  "sensevoice": {
+    "architecture": "sensevoice",
+    "archive": "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+    "model_file": "model.int8.onnx",
+    "model_sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
+    "tokens_sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+  }
+}
