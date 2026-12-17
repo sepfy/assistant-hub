@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>OpenCode Voice</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#111315}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;overflow-x:hidden;background:radial-gradient(ellipse at 50% 40%,#2b3034,#141719 70%)}
+main{min-height:100svh;display:grid;place-items:center;padding:24px}
+.device-panel{width:min(100%,720px)}
+.device-stage{height:520px;position:relative;display:grid;place-items:center;perspective:1400px}
+.device-shadow{position:absolute;top:66%;left:23%;width:54%;height:70px;border-radius:50%;background:#0009;filter:blur(22px);transform:rotate(-8deg)}
+.device-model{position:relative;width:320px;height:160px;transform-style:preserve-3d;transform:rotateX(-48deg) rotateY(-20deg);--led:#444c50;--glow:transparent;--light-animation:none}
+.casing{position:absolute;height:160px;backface-visibility:hidden;background:linear-gradient(#30373b,#252c30)}
+.front,.back{width:264px;left:28px}
+.front{transform:translateZ(130px)}
+.back{transform:rotateY(180deg) translateZ(130px)}
+.casing:after{content:"";position:absolute;inset:7px 0;pointer-events:none;background-image:repeating-linear-gradient(90deg,#10161966 0 2px,#76838a18 2px 3px,transparent 3px 6px);background-position-x:var(--grille-offset,0px);mask-image:linear-gradient(transparent,#000 7%,#000 93%,transparent)}
+.right,.left{width:204px;left:58px}
+.right{transform:rotateY(90deg) translateZ(160px)}
+.left{transform:rotateY(-90deg) translateZ(160px)}
+.corner{pointer-events:none}
+.bottom{position:absolute;width:320px;height:260px;top:-50px;border-radius:28px;transform:rotateX(90deg) translateZ(-80px);background:#20272b;box-shadow:0 0 1px #20272b}
+.top{position:absolute;width:320px;height:260px;top:-50px;transform:rotateX(90deg) translateZ(80px);border-radius:28px;background:linear-gradient(135deg,#4a5358,#394247 65%,#30393e);border:1px solid #596368;box-shadow:inset 0 1px 2px #ffffff10;backface-visibility:hidden;display:grid;place-items:center}
+.led{position:absolute;width:154px;height:154px;left:calc(50% - 77px);top:calc(50% - 77px);border:4px solid var(--led);border-radius:50%;box-shadow:0 0 9px var(--glow),inset 0 0 7px var(--glow);animation:var(--light-animation);pointer-events:none;transition:border-color .3s,box-shadow .3s}
+.led:after{content:'';position:absolute;inset:6px;border-radius:50%;background:linear-gradient(145deg,#424c51,#374146);box-shadow:0 1px 3px #0003}
+.power{position:absolute;top:17px;left:17px;width:54px;height:54px;display:grid;place-items:center;border-radius:50%;padding:0;border:1px solid #596469;background:#414b50;box-shadow:0 2px 4px #0004,inset 0 1px 1px #ffffff15;color:#b5c1c5;cursor:pointer;touch-action:manipulation;transition:background .2s,color .2s,box-shadow .2s;transform:translateZ(2px)}
+.power svg{width:23px;height:23px;pointer-events:none}
+.power:hover:not(:disabled){background:#515e64;color:#e6f2f4}
+.power:active:not(:disabled){box-shadow:inset 0 2px 4px #0006}
+.power:focus-visible{outline:3px solid #9fcde5;outline-offset:5px}
+.power:disabled{cursor:not-allowed;color:#6f7a7e}
+.power[aria-pressed="true"]{color:#a1e5cb}
+.device-model[data-state="standby"]{--led:#b4c5cb;--glow:#b4c5cb33}
+.device-model[data-state="connecting"]{--led:#82baff;--glow:#65aaff88;--light-animation:breathe 1.5s ease-in-out infinite}
+.device-model[data-state="listening"]{--led:#66cfab;--glow:#70e9a866}
+.device-model[data-state="processing"]{--led:#82baff;--glow:#65aaff88;--light-animation:breathe 1s ease-in-out infinite}
+.device-model[data-state="speaking"]{--led:#c7a6ff;--glow:#b38aff99;--light-animation:breathe 1.8s ease-in-out infinite}
+.device-model[data-state="attention"]{--led:#ff958d;--glow:#ff736b88}
+.chat-toggle{position:fixed;top:24px;right:24px;z-index:30;width:48px;height:48px;display:grid;place-items:center;padding:0;border:1px solid #ffffff24;border-radius:50%;color:#cbd8df;background:#28303780;backdrop-filter:blur(12px);cursor:pointer}
+.chat-toggle svg{width:22px;height:22px;pointer-events:none}
+.chat-toggle:hover,.chat-toggle[aria-expanded="true"]{color:#b8f4d8;border-color:#8ce3b266;background:#35453d99}
+.chat-toggle:focus-visible{outline:2px solid #9fcde5;outline-offset:4px}
+.chat-panel{position:fixed;z-index:20;right:24px;top:86px;width:min(420px,calc(100vw - 48px));max-height:calc(100svh - 110px);display:flex;flex-direction:column;border:1px solid #ffffff20;border-radius:18px;background:#121a2070;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 20px 60px #0003;color:#e3ebef;overflow:hidden}
+.chat-panel h2{margin:0;padding:20px 22px 14px;border-bottom:1px solid #ffffff12;font-size:14px;font-weight:500;letter-spacing:.02em}
+.chat-messages{overflow:auto;overscroll-behavior:contain;padding:20px;min-height:140px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+.chat-empty{margin:20px 0;color:#a1afb7;text-align:center;font-size:14px;line-height:1.6}
+.chat-message{margin:0 0 20px;max-width:94%;padding:12px 14px;border-radius:12px;background:#ffffff06;border:1px solid #ffffff0b}
+.chat-message:last-child{margin-bottom:0}
+.chat-message[data-role="user"]{margin-left:auto;background:#8ce3b20d;border-color:#8ce3b21c}
+.chat-role{display:block;margin-bottom:6px;color:#91a4ae;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.chat-message[data-role="user"] .chat-role{color:#99c6ad}
+.chat-text{margin:0;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:520px){.chat-toggle{top:16px;right:16px}.chat-panel{top:76px;right:16px;width:calc(100vw - 32px);max-height:calc(100svh - 92px)}}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+[hidden]{display:none!important}
+@keyframes breathe{50%{opacity:.35}}
+@media(max-width:520px){main{padding:8px}.device-stage{height:440px;perspective:1200px}.device-model{transform:scale(.82) rotateX(-48deg) rotateY(-20deg)}.device-shadow{top:66%;left:15%;width:70%;height:50px}}
+@media(max-width:360px){.device-model{transform:scale(.69) rotateX(-48deg) rotateY(-20deg)}}
+@media(max-height:500px) and (min-width:521px){.device-stage{height:340px}.device-model{transform:scale(.85) rotateX(-48deg) rotateY(-20deg)}}
+@media(prefers-reduced-motion:reduce){.led{animation:none;transition:none}.power{transition:none}}
+</style>
+</head>
+<body>
+<button id="chat-toggle" class="chat-toggle" aria-label="Show conversation" aria-controls="chat-panel" aria-expanded="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M7 9h8M7 13h5"/></svg>
+</button>
+<section id="chat-panel" class="chat-panel" aria-labelledby="chat-title" hidden>
+  <h2 id="chat-title">Conversation</h2>
+  <div id="chat-messages" class="chat-messages" role="log" aria-label="Voice conversation" aria-live="polite" tabindex="0">
+    <p class="chat-empty">Your voice conversation will appear here.</p>
+  </div>
+</section>
+<main>
+  <section class="device-panel" aria-label="Voice speaker">
+    <div class="device-stage"><div class="device-shadow" aria-hidden="true"></div>
+      <div id="device-model" class="device-model" data-state="offline">
+        <div class="casing front" aria-hidden="true"></div><div class="casing back" aria-hidden="true"></div>
+        <div class="casing left" aria-hidden="true"></div><div class="casing right" aria-hidden="true"></div>
+        <div class="bottom" aria-hidden="true"></div>
+        <div class="top"><div class="led" aria-hidden="true"></div>
+          <button id="power" class="power" aria-label="Connect microphone" aria-pressed="false" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8M6.35 5.9a8 8 0 1 0 11.3 0"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <p id="device-state" class="sr-only" role="status" aria-live="polite">Voice service unavailable.</p>
+  </section>
+  <audio id="speaker" aria-label="Reply playback" autoplay hidden></audio>
+  <input id="token" type="hidden">
+</main>
+<script>
+// Join the straight grille faces with curved quarter-cylinder sections.
+// Their radius matches the lid and base, so the shell has no open corner seams.
+const enclosure = document.getElementById('device-model');
+const cornerRadius = 28, cornerSegments = 16;
+for (const [centerX, centerZ, startAngle] of [[132,102,0],[-132,102,90],[-132,-102,180],[132,-102,270]]) {
+  for (let segment = 0; segment < cornerSegments; segment++) {
+    const angle = (startAngle + (segment + .5) * 90 / cornerSegments) * Math.PI / 180;
+    const width = 2 * cornerRadius * Math.tan(Math.PI / (4 * cornerSegments)) + .15;
+    const face = document.createElement('div');
+    face.className = 'casing corner';
+    face.setAttribute('aria-hidden', 'true');
+    face.style.width = width + 'px';
+    face.style.left = (160 + centerX + cornerRadius * Math.cos(angle) - width / 2) + 'px';
+    face.style.transform = `translateZ(${centerZ + cornerRadius * Math.sin(angle)}px) rotateY(${90 - angle * 180 / Math.PI}deg)`;
+    face.style.setProperty('--grille-offset', -(segment * (width - .15)) + 'px');
+    enclosure.append(face);
+  }
+}
+const chatToggle = document.getElementById('chat-toggle');
+const chatPanel = document.getElementById('chat-panel');
+const chatMessages = document.getElementById('chat-messages');
+let conversationSignature = '';
+function setChatOpen(open) {
+  chatPanel.hidden = !open;
+  chatToggle.setAttribute('aria-expanded', String(open));
+  chatToggle.setAttribute('aria-label', open ? 'Hide conversation' : 'Show conversation');
+  if (open) chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+chatToggle.onclick = () => setChatOpen(chatPanel.hidden);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !chatPanel.hidden) { setChatOpen(false); chatToggle.focus(); }
+});
+function renderConversation(items) {
+  const messages = items.filter(item => ['recognized', 'reply'].includes(item.state) && item.text);
+  const signature = JSON.stringify(messages);
+  if (signature === conversationSignature) return;
+  conversationSignature = signature;
+  const follow = chatPanel.hidden || chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 60;
+  const scrollTop = chatMessages.scrollTop;
+  const content = document.createDocumentFragment();
+  for (const message of messages) {
+    const row = document.createElement('article');
+    row.className = 'chat-message';
+    row.dataset.role = message.state === 'recognized' ? 'user' : 'assistant';
+    const label = document.createElement('span'); label.className = 'chat-role';
+    label.textContent = message.state === 'recognized' ? 'You' : 'OpenCode';
+    const text = document.createElement('p'); text.className = 'chat-text';
+    text.textContent = message.text;
+    row.append(label, text); content.append(row);
+  }
+  if (!messages.length) {
+    const empty = document.createElement('p'); empty.className = 'chat-empty';
+    empty.textContent = 'Your voice conversation will appear here.'; content.append(empty);
+  }
+  chatMessages.replaceChildren(content);
+  chatMessages.scrollTop = follow ? chatMessages.scrollHeight : scrollTop;
+}
+let pc, stream;
+let generation = 0;
+const power = document.getElementById('power');
+const speaker = document.getElementById('speaker');
+const token = document.getElementById('token');
+let enabled = false;
+let connecting = false;
+let lastBinding = null;
+let lastSpeechEvent = 0;
+let previewConnected = false;
+const previewOnly = new URLSearchParams(location.search).get('preview') === '1';
+let latestState = null;
+let connectionError = false;
+function liveDeviceState(state, transport, localError) {
+  if (!state) return 'offline';
+  if (!state.enabled) return 'standby';
+  if (localError || state.sttFailed || transport === 'failed' || transport === 'disconnected') return 'attention';
+  if (transport === 'connecting' || transport === 'new') return 'connecting';
+  if (transport !== 'connected') return 'standby';
+  if (state.speaking) return 'speaking';
+  if (state.processing) return 'processing';
+  if (/error|failed/.test(state.events?.at(-1)?.state ?? '')) return 'attention';
+  return 'listening';
+}
+function renderDevice() {
+  const mode = previewOnly ? (previewConnected ? 'listening' : 'standby') : liveDeviceState(latestState, connecting ? 'connecting' : pc?.connectionState, connectionError);
+  document.getElementById('device-model').dataset.state = mode;
+  const active = previewOnly ? previewConnected : Boolean(pc) || connecting;
+  power.disabled = !previewOnly && !enabled && !active;
+  power.setAttribute('aria-pressed', String(active));
+  power.setAttribute('aria-label', previewOnly ? 'Toggle speaker preview' : active ? 'Disconnect microphone' : 'Connect microphone');
+  const message = (previewOnly ? 'Preview. ' : '') + mode.charAt(0).toUpperCase() + mode.slice(1);
+  const status = document.getElementById('device-state');
+  if (status.textContent !== message) status.textContent = message;
+}
+renderDevice();
+power.onclick = () => {
+  if (previewOnly) { previewConnected = !previewConnected; renderDevice(); return; }
+  if (pc || connecting) { connectionError = false; cleanup(); }
+  else void connect();
+};
+function cleanup() {
+  generation++;
+  const connection = pc;
+  pc = null;
+  if (connection) {
+    connection.onconnectionstatechange = null;
+    connection.close();
+    if (connection.voiceCallID) stopRemoteCall(connection.voiceCallID, connection.voiceToken);
+  }
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  speaker.pause(); speaker.srcObject = null;
+  connecting = false;
+  renderDevice();
+}
+function stopRemoteCall(callID, mediaToken) {
+  void fetch('/call/stop', {method:'POST', keepalive:true,
+    headers:{'Content-Type':'application/json', Authorization:'Bearer ' + mediaToken},
+    body:JSON.stringify({callID})}).catch(() => {});
+}
+async function connect() {
+  if (previewOnly) return;
+  connectionError = false;
+  connecting = true;
+  renderDevice();
+  const attempt = ++generation;
+  const mediaToken = token.value;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access requires localhost or a secure browser context.');
+    const captured = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}, video: false});
+    if (attempt !== generation) { captured.getTracks().forEach(t => t.stop()); return; }
+    stream = captured;
+    const connection = new RTCPeerConnection({iceServers: []});
+    pc = connection;
+    speaker.muted = false;
+    connection.ontrack = event => {
+      if (pc !== connection) return;
+      speaker.srcObject = new MediaStream([event.track]);
+      speaker.play().catch(error => console.error(error));
+    };
+    connection.onconnectionstatechange = () => {
+      if (pc !== connection) return;
+      const state = connection.connectionState;
+      if (state === 'failed' || state === 'closed') { connectionError = state === 'failed'; cleanup(); }
+      renderDevice();
+    };
+    stream.getTracks().forEach(track => connection.addTransceiver(track, {direction: 'sendrecv'}));
+    await connection.setLocalDescription(await connection.createOffer());
+    await new Promise((resolve, reject) => {
+      if (connection.iceGatheringState === 'complete') return resolve();
+      const timer = setTimeout(() => reject(new Error('ICE gathering timeout')), 10000);
+      connection.onicegatheringstatechange = () => {
+        if (connection.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); }
+      };
+    });
+    if (attempt !== generation) return;
+    const response = await fetch('/offer', {
+      method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + mediaToken},
+      body: JSON.stringify(connection.localDescription), signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const answer = await response.json();
+    if (answer.callID) {
+      connection.voiceCallID = answer.callID;
+      connection.voiceToken = mediaToken;
+    }
+    if (attempt !== generation) {
+      if (answer.callID) stopRemoteCall(answer.callID, mediaToken);
+      return;
+    }
+    await connection.setRemoteDescription({type:answer.type, sdp:answer.sdp});
+    if (attempt !== generation) return;
+    connecting = false; renderDevice();
+  } catch (error) {
+    if (attempt !== generation) return;
+    connectionError = true; cleanup(); console.error(error);
+  }
+};
+window.addEventListener('pagehide', cleanup);
+async function poll() {
+  try {
+    const response = await fetch('/test/status', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    if (!response.ok) throw new Error('Open this page on the server computer using localhost.');
+    const state = await response.json();
+    latestState = state;
+    enabled = state.enabled;
+    if (lastBinding !== state.bindingID) {
+      connectionError = false; cleanup(); lastSpeechEvent = 0;
+      lastBinding = state.bindingID;
+    }
+    const speechEvent = state.events.filter(e => e.state === 'synthesizing').at(-1);
+    if (speechEvent && speechEvent.id > lastSpeechEvent) { lastSpeechEvent = speechEvent.id; speaker.muted = false; }
+    if (state.backend && pc?.voiceCallID && pc.voiceCallID !== state.callID) cleanup();
+    if (stream) stream.getAudioTracks().forEach(track => {
+      track.enabled = !state.sttFailed && (state.fullDuplex === true || !state.speaking);
+    });
+    token.value = state.mediaToken;
+    renderConversation(state.conversation ?? state.events ?? []);
+    renderDevice();
+  } catch (e) {
+    latestState = null;
+    enabled = false; lastBinding = null; token.value = '';
+    cleanup();
+  }
+  setTimeout(poll, 750);
+}
+if (!previewOnly) poll();
+</script>
+</body>
+</html>

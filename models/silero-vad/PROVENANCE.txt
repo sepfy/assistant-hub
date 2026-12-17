@@ -1,0 +1,8 @@
+Source: https://github.com/snakers4/silero-vad
+Revision: 446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4
+File: src/silero_vad/data/silero_vad.onnx
+SHA256: f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31
+License: MIT (included as LICENSE)
+The Node wrapper follows the upstream OnnxWrapper recurrent-state/context protocol.
+Tests: tests/fixtures/silero-speech.wav contains the first five seconds of
+upstream tests/data/test.wav at the same revision, unchanged 16 kHz PCM samples.
